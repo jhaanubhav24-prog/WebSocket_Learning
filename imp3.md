@@ -360,3 +360,87 @@ TCP    172.31.10.5:8080       182.64.9.2:55120       ESTABLISHED     16604   <--
 Kyunki AWS ka Internet Gateway bahar se aane wale Public IP ko EC2 ke private IP par map karta hai.
 
 Lekin Foreign Address mein tumhe user ke Router ka asli Public IP + NAT Port bilkul saaf dikhega.
+
+---
+
+# 5. Private aur Public IP: NIC ke Hisaab se Local Address
+
+Jis OS mein socket table ban raha hai, uske Local Address mein wahi IP dikhega jo us computer ke Network Card (NIC) ko mila hua hai.
+
+Yeh IP chahe **Private IP** ho ya **Public IP** ho.
+
+Chalo Private IP ki fixed ranges aur `172.x.x.x` vs `193.x.x.x` ka fark aasaan table se samajhte hain.
+
+## 1. Duniya Mein Sirf 3 Ranges Hi Private IP Hoti Hain (IANA Standard)
+
+Internet par har device ko alag Public IP dena mushkil tha.
+
+Isliye engineers ne 3 fixed IP ranges ko Private ghoshit kar diya:
+
+| Class | Private IP Range | Kahan Use Hota Hai? (Real-Life Example) |
+|---|---|---|
+| Class A | `10.0.0.0` se `10.255.255.255` (`10.x.x.x`) | Mobile Data (Jio/Airtel 4G/5G), Bade Offices, aur Cloud Networks (GCP/Azure) |
+| Class B | `172.16.0.0` se `172.31.255.255` (`172.16` se `172.31`) | AWS EC2 Servers (VPC), Docker Containers, aur University Campuses |
+| Class C | `192.168.0.0` se `192.168.255.255` (`192.168.x.x`) | Ghar ke Wi-Fi Routers aur Mobile Hotspots |
+
+Agar koi IP in 3 ranges ke andar hai, toh woh Private IP hota hai.
+
+---
+
+## 2. Tumhara Sawaal: 172. aur 193. Private IP Hain Kya?
+
+### 172.x.x.x
+
+Dhyaan dena yahan trap hai:
+
+- Agar IP `172.16.x.x` se `172.31.x.x` ke beech hai, jaise AWS ka `172.31.10.5`, toh woh **Private IP** hai.
+- Agar IP `172.32.x.x` ya `172.15.x.x` hai, jaise T-Mobile US ka `172.56.x.x`, toh woh **Public IP** hai.
+- Sirf `172.16` se `172.31` tak ki range private hai.
+
+### 193.x.x.x
+
+`193.x.x.x` Private range mein nahi aata.
+
+Yeh hamesha ek **Public IP** hota hai, jo mostly European countries/servers ko milta hai.
+
+**Note:** `192.168.x.x` Private hota hai, lekin `193.x.x.x` Private nahi hota.
+
+---
+
+## 3. Socket Table Mein Local Address Mein Kya Dikhega? (Public vs Private)
+
+Jis machine (OS) par tum `netstat` chala rahe ho, uske Network Card (NIC) ko jo IP assign hai, wahi Socket Table mein dikhega.
+
+### Ghar ke Laptop par
+
+- Wi-Fi router ne laptop ko `192.168.1.5` diya hai.
+- Socket Table mein Local Address:
+
+  ```text
+  192.168.1.5:51001
+  ```
+
+- Yeh **Private IP** hai.
+
+### AWS EC2 Server par
+
+- AWS server ke network card ko internal VPC IP `172.31.10.5` milta hai.
+- AWS ka bahari gateway use Public IP `13.232.10.50` se jodta hai.
+- Socket Table mein Local Address:
+
+  ```text
+  172.31.10.5:8080
+  ```
+
+- Yeh **Private IP** hai.
+
+### DigitalOcean / Direct Public VPS par
+
+- Server ke network card ko seedha Public IP `139.59.20.15` milta hai.
+- Socket Table mein Local Address:
+
+  ```text
+  139.59.20.15:8080
+  ```
+
+- Yeh **Public IP** hai.
