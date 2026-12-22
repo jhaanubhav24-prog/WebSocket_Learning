@@ -444,3 +444,167 @@ Jis machine (OS) par tum `netstat` chala rahe ho, uske Network Card (NIC) ko jo 
   ```
 
 - Yeh **Public IP** hai.
+
+---
+
+# 6. Multiple Connections ke Packets Mix Kyun Nahi Hote?
+
+Ek hi program, jaise Chrome Browser ya Node.js app, ke andar jab 4 connections ke packets ek saath wapas aate hain, toh woh mix nahi hote.
+
+OS har socket ko alag cheezein deta hai:
+
+- Ek alag **File Descriptor (FD Number)**
+- Ek alag **Receive Buffer** (RAM ka alag dabba)
+
+Program ek hi hota hai, par us ek program ke paas 4 alag-alag darwaze (File Descriptors) hoti hain.
+
+Isliye ek darwaze ka saaman doosre darwaze mein kabhi nahi ghusta.
+
+---
+
+## 1. Laptop ke OS RAM Mein 4 Alag Dabbe (Receive Buffers)
+
+Maan lo tumhare ek hi Chrome Browser ne 3 APIs ek saath call ki hain:
+
+| Request | Local Port | OS ne Diya FD | RAM Buffer |
+|---|---:|---:|---|
+| GET /profile | 51001 | FD 11 | Receive Buffer #1 |
+| GET /orders | 51002 | FD 12 | Receive Buffer #2 |
+| GET /cart | 51003 | FD 13 | Receive Buffer #3 |
+
+---
+
+## 2. Jab Packets Wapas Aate Hain, Toh Mix Kyun Nahi Hote?
+
+Maan lo teeno APIs ki body badi hai aur unke packets internet se aage-peeche mix hokar tumhare laptop ke Wi-Fi card par aate hain:
+
+1. Pehle Orders ka Packet 1 aaya: Destination Port `51002`
+2. Phir Profile ka Packet 1 aaya: Destination Port `51001`
+3. Phir Cart ka Packet 1 aaya: Destination Port `51003`
+4. Phir Orders ka Packet 2 aaya: Destination Port `51002`
+
+Ab dekho OS Kernel aur Chrome isko kaise alag-alag rakhte hain.
+
+---
+
+### Step A: OS Kernel (Port Number se Sorting)
+
+1. Jaise hi Destination Port `51002` wala packet aata hai:
+   - OS Kernel Socket Table dekhta hai.
+   - Us packet ko seedha FD 12 ke Receive Buffer mein daalta hai.
+
+2. Jaise hi Destination Port `51001` wala packet aata hai:
+   - OS usko FD 11 ke Receive Buffer mein daalta hai.
+
+3. Jaise hi Destination Port `51003` wala packet aata hai:
+   - OS usko FD 13 ke Receive Buffer mein daalta hai.
+
+OS level par hi teeno bodies alag-alag RAM buffers mein ikattha ho jaati hain.
+
+Mix hone ka koi chance nahi hota.
+
+---
+
+### Step B: Ek Hi Program (Chrome / Node.js) ke Andar Pehchan
+
+Ab Chrome (ek hi program) ke andar 3 alag-alag JS Promises / Callbacks wait kar rahe hain:
+
+- `fetch('/profile')` wala code sirf FD 11 ko listen kar raha hai.
+- `fetch('/orders')` wala code sirf FD 12 ko listen kar raha hai.
+- `fetch('/cart')` wala code sirf FD 13 ko listen kar raha hai.
+
+---
+
+# 7. File Descriptor (FD Number)
+
+File Descriptor ek simple integer number hai, jaise `3`, `4`, `5`, ya `12`.
+
+OS har khule hue Socket ya File ko ek ID card ki tarah yeh number deta hai.
+
+Isko bilkul aasaan bhasha mein samajhte hain.
+
+---
+
+## 1. FD Number Ki Zaroorat Kyun Padi?
+
+- OS Kernel ke paas RAM mein asli Socket structure hota hai:
+  - IP
+  - Port
+  - Send Buffer
+  - Receive Buffer
+- Tumhara code, jaise Node.js ya Chrome, is structure ko directly access nahi kar sakta.
+- Yeh security ke liye hota hai.
+
+Jab tumhara program OS ko bolta hai `"Ek naya socket banao"`:
+
+- OS RAM mein socket banata hai.
+- Tumhare program ko ek token number pakda deta hai.
+- Yahi **File Descriptor (FD)** hai.
+
+Ab tumhara code OS ko bolta hai:
+
+```text
+Token Number 5 (FD 5) mein yeh data daal do
+```
+
+Ya:
+
+```text
+Token Number 5 se data padh lo
+```
+
+---
+
+## 2. Iska Naam "File" Descriptor Kyun Hai? (Socket Toh Network Hai!)
+
+Linux, Mac, aur Unix systems ka ek golden rule hai:
+
+> **"Everything is a File"**
+>
+> Har cheez ek file ki tarah treat hoti hai.
+
+Chahe tum:
+
+- Hard disk se `notes.txt` kholo
+- Keyboard se input lo
+- Network par TCP Socket banao
+
+OS sabko ek hi tarah se number deta hai.
+
+Isliye is number ko **File Descriptor** kehte hain.
+
+**Note:** Windows mein isi concept ko **Socket Handle** kehte hain.
+
+---
+
+## 3. Numbers 0, 1, 2 Kahan Gaye? (3 se Shuru Kyun Hota Hai?)
+
+Har program, jaise Node.js, jab start hota hai, toh pehle 3 numbers already reserve rehte hain:
+
+| FD Number | Matlab |
+|---:|---|
+| FD 0 | Standard Input (Keyboard) |
+| FD 1 | Standard Output (`console.log` - Terminal Screen) |
+| FD 2 | Standard Error (`console.error` - Error Screen) |
+| FD 3 | Tumhara pehla network socket, jaise LISTEN socket |
+| FD 4, 5, 6... | Aane wale naye clients ke sockets |
+
+---
+
+## 4. Node.js Mein Live FD Number Dekhna Chahte Ho?
+
+Agar tum apne server code mein yeh print karoge:
+
+```javascript
+clientSocket._socket._handle.fd
+```
+
+Toh tumhe OS ka diya hua asli FD number dikh jayega.
+
+Jaise:
+
+```text
+14
+15
+16
+```
